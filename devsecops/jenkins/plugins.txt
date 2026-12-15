@@ -1,0 +1,7 @@
+workflow-aggregator
+git
+configuration-as-code
+job-dsl
+pipeline-utility-steps
+htmlpublisher
+timestamper

@@ -1,0 +1,27 @@
+jenkins:
+  systemMessage: "SSA DevSecOps - linkding 1.46.2"
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+jobs:
+  - script: >
+      pipelineJob('linkding-secure-pipeline') {
+        parameters { booleanParam('INJECT_FAULT', false, 'Injeta falhas para demonstrar o gate') }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/<o-teu-user>/linkding.git') }
+                branch('*/master')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }
