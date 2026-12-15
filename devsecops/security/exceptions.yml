@@ -1,0 +1,85 @@
+# Aceitação de risco. Cada entrada tem de ter motivo, aprovador e validade.
+# Quando 'expires' passa, a exceção deixa de se aplicar e o gate volta a falhar.
+exceptions:
+
+  # ---------- Bandit (regra + ficheiro, sem n.º de linha) ----------
+  - tool: bandit
+    id: B602
+    file: bookmarks/services/monolith.py
+    reason: >
+      create_snapshot constrói um comando de shell por interpolação do URL com
+      shell=True, padrão vulnerável a injeção de comandos. A pesquisa no código
+      (create_snapshot / monolith) mostra que o módulo só é referenciado pelo seu
+      teste unitário; o fluxo de snapshots em produção usa
+      singlefile.create_snapshot (assets.py:59), que passa o URL como elemento de
+      uma lista de argumentos, sem shell e com timeout. Os autores indicam no
+      código que o Monolith não é usado. Não alcançável na v1.46.2; fraqueza
+      latente se o módulo for reativado.
+    approved_by: "Martim Ferreira"
+    approved_on: "2026-12-15"
+    expires: "2027-01-31"
+
+  - tool: bandit
+    id: B324
+    file: bookmarks/models.py
+    reason: >
+      MD5 usado para calcular custom_css_hash, uma impressão digital do CSS do
+      utilizador, empregue como parâmetro ?hash= do URL do CSS para invalidar a
+      cache do browser (templates/shared/head.html). Não é usado para
+      autenticação, integridade criptográfica nem confidencialidade. Falso
+      positivo no contexto.
+    approved_by: "André Silva"
+    approved_on: "2026-12-15"
+    expires: "2027-01-31"
+
+  - tool: bandit
+    id: B324
+    file: bookmarks/services/preview_image_loader.py
+    reason: >
+      MD5 usado em _url_to_filename para gerar o nome do ficheiro da imagem de
+      preview a partir do URL. Serve apenas como identificador de ficheiro, não
+      como controlo de segurança. Falso positivo no contexto.
+    approved_by: "André Silva"
+    approved_on: "2026-12-15"
+    expires: "2027-01-31"
+
+  # ---------- Trivy (CRITICAL com correção; aplicam-se ao fs e à imagem) ----------
+  - tool: trivy
+    id: CVE-2026-144304          # certifi 2025.11.12, corrigido em 2026.10.18
+    reason: >
+      O certifi 2025.11.12 confia em intermediários da emSign (eMudhra)
+      entretanto revogados. A exploração exige um atacante em posição de
+      intercetar o tráfego (MITM) e um alvo com certificado desses
+      intermediários. O linkding usa o certifi nos pedidos de saída (metadados e
+      favicons). Risco baixo no contexto; versão do linkding fixa em 1.46.2 por
+      requisito do trabalho.
+    approved_by: "Martim Ferreira"
+    approved_on: "2026-12-15"
+    expires: "2027-01-31"
+
+  - tool: trivy
+    id: CVE-2026-102268          # pyjwt 2.13.0, corrigido em 2.14.0
+    reason: >
+      O pyjwt é dependência do mozilla-django-oidc, que só é ativado com
+      LD_ENABLE_OIDC (settings/base.py:203, desativado por defeito). A aplicação
+      não importa jwt diretamente. Na configuração por defeito a biblioteca está
+      instalada mas não é usada. Deve ser reavaliada se o OIDC for ativado.
+      Versão do linkding fixa em 1.46.2 por requisito do trabalho.
+    approved_by: "Martim Ferreira"
+    approved_on: "2026-12-15"
+    expires: "2027-01-31"
+
+  - tool: trivy
+    id: CVE-2026-132092          # django 6.0.7, corrigido em 6.0.11
+    reason: >
+      SQL injection em lookups range/in quando aliases ou key transforms contêm
+      o carácter %. Revisão do código (grep): os annotate() usam nomes fixos, não
+      há lookups em chaves de JSONField (search_preferences é lido e gravado como
+      dicionário completo), nem .extra()/.raw()/filtros com ** dinâmicos; o único
+      RawSQL é uma constante. Não foi identificado caminho em que input do
+      utilizador controle nomes de alias ou de chave. Análise por inspeção
+      textual, sem auditoria do código interno do Django. Versão fixa em 1.46.2
+      por requisito do trabalho; correção em Django 6.0.11.
+    approved_by: "André Silva"
+    approved_on: "2026-12-15"
+    expires: "2027-01-31"
