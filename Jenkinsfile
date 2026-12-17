@@ -52,7 +52,9 @@ pipeline {
 
     stage('Build image') {
       steps {
-        sh 'docker build -f docker/default.Dockerfile -t $IMG .'
+        // --target linkding = imagem padrão do projeto (a mesma que sissbruecker/linkding:latest).
+        // A variante linkding-plus descarrega o uBlock da API do GitHub durante o build (não fixado, sujeito a rate limit).
+        sh 'docker build -f docker/default.Dockerfile --target linkding -t $IMG .'
       }
     }
 
