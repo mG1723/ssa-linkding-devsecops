@@ -1,9 +1,7 @@
-# Política de Security Gates - linkding 1.46.2
-# Decisões: FAIL (bloqueia), UNSTABLE (requer revisão/aceitação), PASS
-# Mantém-se a ordem: o resultado final é o mais grave entre todas as ferramentas.
+#Política de Security Gates - linkding 1.46.2
+#Decisões: FAIL (bloqueia), UNSTABLE (requer revisão/aceitação), PASS
 
 bandit:
-  # Só findings de alta confiança; confiança LOW gera muito ruído em Django
   fail:     { severity: HIGH,   confidence: HIGH }
   unstable: { severity: MEDIUM, confidence: HIGH }
 
@@ -11,7 +9,7 @@ trivy:
   secrets:
     fail_on_any: true
   vuln:
-    only_fixed: true            # sem correção disponível não é acionável
+    only_fixed: true
     fail:     [CRITICAL]
     unstable: [HIGH]
   misconfig:
@@ -19,6 +17,5 @@ trivy:
     unstable: [HIGH]
 
 zap:
-  fail:     High                # riskcode 3
-  unstable: Medium              # riskcode 2
-  # Low e Informational só ficam no relatório
+  fail:     High
+  unstable: Medium

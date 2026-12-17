@@ -1,7 +1,16 @@
 pipeline {
   agent any
-  options { timestamps(); timeout(time: 45, unit: 'MINUTES') }
-  parameters { booleanParam(name: 'INJECT_FAULT', defaultValue: false) }
+  options { timestamps(); timeout(time: 60, unit: 'MINUTES') }
+  parameters {
+    booleanParam(name: 'INJECT_FAULT', defaultValue: false,
+                 description: 'Injeta falhas de demonstração (código inseguro + segredo falso) para provar que o Security Gate bloqueia')
+  }
+  environment {
+    IMG     = 'linkding-under-test:1.46.2'
+    NET     = 'ci-net'
+    // TODO: fixar a versão exata depois de confirmar com: docker run --rm ghcr.io/zaproxy/zaproxy:stable zap.sh -version
+    ZAP_IMG = 'ghcr.io/zaproxy/zaproxy:stable'
+  }
   stages {
     stage('Checkout') {
       steps {
@@ -9,13 +18,103 @@ pipeline {
         sh 'rm -rf reports && mkdir reports'
       }
     }
-    stage('SAST - Bandit') {
+
+    stage('Inject fault (demo)') {
+      when { expression { params.INJECT_FAULT } }
       steps {
-        sh 'bandit -r bookmarks -x bookmarks/tests -f json -o reports/bandit.json || true'
+        // Código inseguro (Bandit B602) + segredo falso montado em runtime
+        // (nunca fica no repositório, para não accionar o push protection do GitHub)
+        sh '''
+          cp -r devsecops/demo/faulty/. .
+          printf 'token = "%s%s"\\n' 'ghp_' '0123456789abcdefghijklmnopqrstuvwxyz' > bookmarks/demo_secret.txt
+        '''
+      }
+    }
+
+    stage('Static analysis') {
+      parallel {
+        stage('SAST - Bandit') {
+          steps {
+            sh 'bandit -r bookmarks -x bookmarks/tests -f json -o reports/bandit.json || true'
+          }
+        }
+        stage('SCA/Secrets/Config - Trivy fs') {
+          steps {
+            sh '''
+              trivy fs --scanners vuln,secret,misconfig \
+                --skip-dirs devsecops,docs,reports \
+                --format json --output reports/trivy-fs.json . || true
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Build image') {
+      steps {
+        sh 'docker build -f docker/default.Dockerfile -t $IMG .'
+      }
+    }
+
+    stage('Image scan + SBOM') {
+      steps {
+        sh 'trivy image --format json --output reports/trivy-image.json $IMG || true'
+        sh 'trivy image --format cyclonedx --output reports/sbom.cdx.json $IMG || true'
+      }
+    }
+
+    stage('Deploy test instance') {
+      steps {
+        sh '''
+          docker rm -f linkding-test 2>/dev/null || true
+          docker run -d --name linkding-test --network $NET \
+            -e LD_SUPERUSER_NAME=admin -e LD_SUPERUSER_PASSWORD=ci-only-password $IMG
+          for i in $(seq 1 40); do
+            if curl -fs http://linkding-test:9090/health >/dev/null; then
+              echo "linkding pronto"; exit 0
+            fi
+            sleep 5
+          done
+          echo "linkding nao arrancou a tempo"; docker logs linkding-test; exit 1
+        '''
+      }
+    }
+
+    stage('DAST - ZAP baseline') {
+      steps {
+        sh '''
+          docker rm -f zap 2>/dev/null || true
+          docker run --name zap --network $NET $ZAP_IMG \
+            zap-baseline.py -t http://linkding-test:9090 -J zap.json -r zap.html -I || true
+          docker cp zap:/zap/wrk/zap.json reports/zap.json
+          docker cp zap:/zap/wrk/zap.html reports/zap.html
+          docker rm -f zap
+        '''
+      }
+    }
+
+    stage('Security Gate') {
+      steps {
+        script {
+          def rc = sh(returnStatus: true, script: '''
+            python3 devsecops/security/gate.py \
+              --policy devsecops/security/policy.yml \
+              --exceptions devsecops/security/exceptions.yml \
+              --reports reports
+          ''')
+          if (rc == 10) {
+            unstable('Security Gate: requer revisao / aceitacao de risco')
+          } else if (rc != 0) {
+            error("Security Gate: BLOQUEADO (codigo ${rc})")
+          }
+        }
       }
     }
   }
   post {
-    always { archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true }
+    always {
+      archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+      sh 'docker rm -f linkding-test zap 2>/dev/null || true'
+    }
   }
 }
