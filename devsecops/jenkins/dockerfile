@@ -4,6 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git curl python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=docker:29.10.1-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker/buildx-bin:0.39.0 /buildx /usr/libexec/docker/cli-plugins/docker-buildx
 RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install bandit==1.9.4 pyyaml
 ENV PATH="/opt/venv/bin:${PATH}"
 COPY --from=aquasec/trivy:0.77.0 /usr/local/bin/trivy /usr/local/bin/trivy
