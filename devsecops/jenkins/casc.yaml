@@ -17,7 +17,7 @@ jobs:
           cpsScm {
             scm {
               git {
-                remote { url('https://github.com/<o-teu-user>/linkding.git') }
+                remote { url('https://github.com/mG1723/ssa-linkding-devsecops.git') }
                 branch('*/master')
               }
             }
