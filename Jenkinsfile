@@ -84,13 +84,20 @@ pipeline {
 
     stage('DAST - ZAP baseline') {
       steps {
+        // O ZAP exige /zap/wrk montado. Como o Jenkins fala com o Docker do anfitrião pelo socket,
+        // um -v com pasta do workspace apontaria para um caminho que não existe no anfitrião;
+        // por isso usa-se um volume nomeado e depois docker cp para trazer os relatórios.
         sh '''
           docker rm -f zap 2>/dev/null || true
-          docker run --name zap --network $NET $ZAP_IMG \
+          docker volume rm -f zapwrk >/dev/null 2>&1 || true
+          docker volume create zapwrk
+          docker run --rm --user root -v zapwrk:/zap/wrk $ZAP_IMG chmod -R a+rwx /zap/wrk
+          docker run --name zap --network $NET -v zapwrk:/zap/wrk $ZAP_IMG \
             zap-baseline.py -t http://linkding-test:9090 -J zap.json -r zap.html -I || true
           docker cp zap:/zap/wrk/zap.json reports/zap.json
           docker cp zap:/zap/wrk/zap.html reports/zap.html
           docker rm -f zap
+          docker volume rm -f zapwrk
         '''
       }
     }
@@ -116,7 +123,7 @@ pipeline {
   post {
     always {
       archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
-      sh 'docker rm -f linkding-test zap 2>/dev/null || true'
+      sh 'docker rm -f linkding-test zap 2>/dev/null || true; docker volume rm -f zapwrk 2>/dev/null || true'
     }
   }
 }
