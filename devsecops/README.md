@@ -1,4 +1,3 @@
-
 # Pipeline DevSecOps – linkding v1.46.2
 
 Pipeline CI/CD em Jenkins com análise de segurança automática e Security Gates, aplicado ao
@@ -13,6 +12,7 @@ O pipeline (`Jenkinsfile`) executa, por esta ordem:
 | Checkout                           | Git                            | Obtém o código e limpa o workspace                                                                      |
 | Inject fault (demo)                | script                         | Só com `INJECT_FAULT=true`: injeta código inseguro e um segredo falso para provar que o gate bloqueia |
 | SAST – Bandit                     | Bandit                         | Vulnerabilidades no código Python (`bookmarks/`)                                                       |
+| Unit tests – pytest               | pytest (em contentor)          | Suite de testes do linkding (`bookmarks/tests`); qualquer falha bloqueia o build                        |
 | SCA / Secrets / Config – Trivy fs | Trivy                          | Dependências vulneráveis, segredos e misconfigurations no código-fonte                                 |
 | Build image                        | Docker                         | Constrói a imagem `linkding-under-test:1.46.2` (`docker/default.Dockerfile`, target `linkding`)    |
 | Image scan + SBOM                  | Trivy                          | CVEs na imagem (SO + pacotes Python) e SBOM CycloneDX                                                     |
@@ -99,6 +99,7 @@ Em cada build, **Build Artifacts** contém:
 | Ficheiro                   | Origem                                                           |
 | -------------------------- | ---------------------------------------------------------------- |
 | `bandit.json`            | SAST                                                             |
+| `junit.xml`              | Resultados dos testes unitários                                 |
 | `trivy-fs.json`          | SCA, segredos e misconfig do código                             |
 | `trivy-image.json`       | CVEs da imagem                                                   |
 | `sbom.cdx.json`          | SBOM CycloneDX                                                   |
@@ -132,6 +133,7 @@ devsecops/
   security/policy.yml                política dos Security Gates
   security/exceptions.yml            exceções de risco com validade
   security/gate.py                   implementação do gate
+  tests/test.Dockerfile              imagem descartável para correr o pytest
   demo/faulty/                       ficheiro usado pela demonstração de falha
 ```
 

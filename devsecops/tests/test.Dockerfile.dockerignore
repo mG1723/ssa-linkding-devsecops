@@ -1,0 +1,9 @@
+# O .dockerignore da raiz exclui pytest.ini e bookmarks/settings/dev.py (necessários para os testes),
+# por isso este build usa o seu próprio ficheiro de exclusões.
+.git
+reports
+data
+node_modules
+static
+docs
+devsecops

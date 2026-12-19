@@ -15,7 +15,8 @@ pipeline {
     stage('Checkout') {
       steps {
         checkout scm
-        sh 'rm -rf reports && mkdir reports'
+        // remove ficheiros nao versionados (ex.: restos do INJECT_FAULT de um build anterior)
+        sh 'git clean -fdq && rm -rf reports && mkdir reports'
       }
     }
 
@@ -25,7 +26,8 @@ pipeline {
         // Código inseguro (Bandit B602) + segredo falso montado em runtime
         // (nunca fica no repositório, para não accionar o push protection do GitHub)
         sh '''
-          cp -r devsecops/demo/faulty/. .
+          mkdir -p bookmarks
+          cp devsecops/demo/faulty/demo_bad.py bookmarks/demo_bad.py
           printf 'token = "%s%s"\\n' 'ghp_' '0123456789abcdefghijklmnopqrstuvwxyz' > bookmarks/demo_secret.txt
         '''
       }
@@ -36,6 +38,24 @@ pipeline {
         stage('SAST - Bandit') {
           steps {
             sh 'bandit -r bookmarks -x bookmarks/tests -f json -o reports/bandit.json || true'
+          }
+        }
+        stage('Unit tests - pytest') {
+          steps {
+            // Falha o build se algum teste falhar (sem "|| true").
+            // O contentor é criado sem montar o workspace (o Jenkins corre em contentor),
+            // por isso o relatório é copiado com docker cp.
+            sh '''
+              docker build -f devsecops/tests/test.Dockerfile -t linkding-tests .
+              docker rm -f linkding-tests 2>/dev/null || true
+              set +e
+              docker run --name linkding-tests linkding-tests
+              rc=$?
+              set -e
+              docker cp linkding-tests:/tmp/junit.xml reports/junit.xml || true
+              docker rm -f linkding-tests
+              exit $rc
+            '''
           }
         }
         stage('SCA/Secrets/Config - Trivy fs') {
